@@ -3023,41 +3023,23 @@ static uint32_t rom_file_crc(const Config* c, const char* rom, bool compute) {
 	return rom_file_crc_ex(c, rom, compute, NULL);
 }
 
-/* crc (the ROM's CRC32 as played, 0 if not known yet) if it's a known mod's,
- * which has a logo of its own (GEN-20), else 0 */
-static uint32_t logo_mod(const char* code, uint32_t crc) {
-	const MapProfile* prof = profile_find(code);
-	return prof && !prof->logoPerRom && profile_known_mod(code, crc) ? crc : 0;
-}
-
-/* The extracted logo's file (whether it exists yet or not): per code (a
- * known mod's own, GEN-20), or (profile logoPerRom) per ROM file, so
- * romhacks that share a code each get their own; a patched game is its base
- * ROM file, so it has the base's. False when the ROM file's checksum isn't
- * known yet and isn't being asked for (compute): nothing to look for, or
- * make, yet. */
+/* The extracted logo's file (whether it exists yet or not): logo_cache_path's.
+ * False when the ROM file's checksum (profile logoPerRom) isn't known yet and
+ * isn't being asked for (compute): nothing to look for, or make, yet. */
 static bool extracted_path_for(const Config* c, const char* rom, const char* code, uint32_t crc, char* path, size_t n,
                                bool compute) {
 	const MapProfile* prof = profile_find(code);
+	uint32_t fileCrc = 0;
 	if (prof && prof->logoPerRom) {
 		bool pending;
-		uint32_t crc = rom_file_crc_ex(c, rom, compute, &pending);
-		if (crc) {
-			snprintf(path, n, "%s/logos/%.4s-%08X.png", c->stateDir, code, crc);
-			return true;
-		}
-		if (pending) { /* (the game list: the checksum's being worked out; no path yet) */
+		fileCrc = rom_file_crc_ex(c, rom, compute, &pending);
+		if (!fileCrc && pending) { /* (the game list: the checksum's being worked out; no path yet) */
 			path[0] = 0;
 			return false;
 		}
-		if (!compute) return false;
+		if (!fileCrc && !compute) return false;
 	}
-	uint32_t mod = logo_mod(code, crc);
-	char key[16];
-	if (mod) snprintf(key, sizeof(key), "%.4s-%08X", code, mod);
-	else snprintf(key, sizeof(key), "%.4s", code);
-	if (prof && prof->logo.rev) snprintf(path, n, "%s/logos/%s-r%d.png", c->stateDir, key, prof->logo.rev);
-	else snprintf(path, n, "%s/logos/%s.png", c->stateDir, key);
+	logo_cache_path(c->stateDir, code, crc, fileCrc, path, n);
 	return true;
 }
 static void extracted_path(const Config* c, const char* rom, const char* code, uint32_t crc, char* path, size_t n) {
@@ -3346,7 +3328,7 @@ void ui_logo_queue(const Config* c, const char* rom, const char* code, uint32_t 
 	snprintf(path, sizeof(path), "%s/logos", c->stateDir);
 	mkdirs(path);
 	if (!extracted_path_for(c, rom, code, crc, path, sizeof(path), false)) return; /* (its checksum isn't known yet) */
-	if (!file_there(path)) logo_request(rom, code, logo_mod(code, crc), path);
+	if (!file_there(path)) logo_request(rom, code, logo_mod_crc(code, crc), path);
 }
 
 bool ui_logo_provisional(void) {
@@ -3404,7 +3386,7 @@ SDL_Surface* ui_logo_surface(const Config* c, const char* rom, const char* code,
 	}
 	*pixelArt = true;
 	SDL_Surface* s = image_load(path);
-	if (!s && logo_mod(code, crc)) {
+	if (!s && logo_mod_crc(code, crc)) {
 		/* a known mod's own not made yet: the release's meanwhile (GEN-20) */
 		extracted_path(c, rom, code, 0, path, sizeof(path));
 		s = image_load(path);
@@ -3420,7 +3402,7 @@ bool ui_load_logo(const Config* c, const char* rom, const char* code, uint32_t c
 	mkdirs(path);
 	char ext[1200];
 	extracted_path(c, rom, code, crc, ext, sizeof(ext));
-	uint32_t mod = logo_mod(code, crc);
+	uint32_t mod = logo_mod_crc(code, crc);
 	if (!ext[0]) { /* (its ROM's checksum is still being worked out: asked again when it's known) */
 		*pixelArt = true;
 		return false;

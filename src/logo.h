@@ -8,6 +8,7 @@
 #define GBADS_LOGO_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* Synchronous extraction. Returns false if the game has no logo profile or
@@ -17,6 +18,16 @@ bool logo_extract(const char* romPath, const char* gameCode, const char* outPng)
  * the title screen): <outPng>.none says so, so it isn't tried again at every
  * start; a new version tries once more. */
 bool logo_failed(const char* outPng);
+
+/* romCrc (the ROM's CRC32 as played, 0 if not known yet) if it's a known
+ * mod's, which has a logo of its own (GEN-20), else 0: logo_request's crc. */
+uint32_t logo_mod_crc(const char* code, uint32_t romCrc);
+/* The extracted logo's file (whether it exists yet or not), in
+ * <stateDir>/logos: per code (a known mod's own, GEN-20), or (profile
+ * logoPerRom) per ROM file, by fileCrc (0: not known, the code's), so
+ * romhacks that share a code each get their own; a patched game is its base
+ * ROM file, so it has the base's. */
+void logo_cache_path(const char* stateDir, const char* code, uint32_t romCrc, uint32_t fileCrc, char* out, size_t n);
 
 /* Background queue: extracts outPng if it doesn't exist yet, from the known
  * mod with that CRC32, or (0) from any ROM but a known mod (GEN-20). */

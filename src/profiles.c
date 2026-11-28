@@ -10330,6 +10330,24 @@ static void mpl_place(Emu* live, const char* rom, bool on) {
 	placing = true;
 }
 
+void profiles_shutdown(void) {
+	mmbnStop = bgdStop = true;
+	if (mmbnThread) pthread_join(mmbnThread, NULL), mmbnThread = 0;
+	if (bgdThread) pthread_join(bgdThread, NULL), bgdThread = 0;
+	if (mplThread) pthread_join(mplThread, NULL), mplThread = 0;
+	if (mmbnEmuOpen) emu_close(&mmbnEmu), mmbnEmuOpen = false;
+	if (bgdEmuOpen) emu_close(&bgdEmu), bgdEmuOpen = false;
+	if (mplEmuOpen) emu_close(&mplEmu), mplEmuOpen = false;
+	free(mmbnMap.px);
+	memset(&mmbnMap, 0, sizeof(mmbnMap));
+	free(mmbnJob), mmbnJob = NULL, mmbnJobSize = 0;
+	free(bgdMap.px);
+	memset(&bgdMap, 0, sizeof(bgdMap));
+	free(bgdJob), bgdJob = NULL, bgdJobSize = 0;
+	free(mplJob), mplJob = NULL, mplJobSize = 0;
+	mplDone = mplPaused = false, mpl_place(NULL, NULL, false); /* (the last game's pause layout not taken by the next) */
+}
+
 static const MapProfile profiles[] = {
 	/* PRELIMINARY (pokemon-preliminary): see docs/pokemon-ideas.md. One entry per engine (the USA and Europe releases) */
 #define PK_PROFILE(ENGINE_LOGO, TITLE, ...) \
